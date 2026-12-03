@@ -80,7 +80,7 @@ function isWhole(data: Buffer): boolean {
   return data[data.length - 2] === 0xff && data[data.length - 1] === 0xd9;
 }
 
-async function loadPicture(): Promise<Buffer> {
+async function loadPicture(): Promise<{ data: Buffer; width: number; height: number }> {
   const here = dirname(fileURLToPath(import.meta.url));
   const picturePath = join(here, PICTURE);
   if (!existsSync(picturePath)) {
@@ -97,8 +97,11 @@ async function loadPicture(): Promise<Buffer> {
   if (width > MAX_SIDE || height > MAX_SIDE) {
     fail(`the picture is ${width}x${height}, over the ${MAX_SIDE}x${MAX_SIDE} limit`);
   }
+  if (width < 16 || height < 16) {
+    fail(`the picture is only ${width}x${height} — too small to be a front page`);
+  }
   if (!isWhole(data)) fail("the picture looks truncated (no proper end marker)");
-  return data;
+  return { data, width, height };
 }
 
 // The grader sets MAKEFUN_OUTPUT_DIR; without it, use ./output.
@@ -109,7 +112,7 @@ function destinationDir(): string {
 }
 
 async function run(): Promise<void> {
-  const picture = await loadPicture();
+  const { data: picture, width, height } = await loadPicture();
   const digest = sha256Hex(picture);
   const outDir = destinationDir();
   const outPath = join(outDir, PICTURE);
@@ -117,7 +120,7 @@ async function run(): Promise<void> {
 
   if (process.argv.includes("--check")) {
     console.log(
-      `${PICTURE} ok: ${picture.length} bytes, sha256 ${digest}; ` +
+      `${PICTURE} ok: ${width}x${height}, ${picture.length} bytes, sha256 ${digest}; ` +
         `a real run would deliver it to ${outPath}`,
     );
     return;
@@ -132,7 +135,7 @@ async function run(): Promise<void> {
     fail(`the copy at ${outPath} does not match the picture`);
   }
 
-  console.log(`delivered ${PICTURE} (${picture.length} bytes) to ${outPath}`);
+  console.log(`delivered ${PICTURE} (${width}x${height}, ${picture.length} bytes) to ${outPath}`);
   console.log(`sha256 ${digest} — delivered copy verified identical`);
 }
 
